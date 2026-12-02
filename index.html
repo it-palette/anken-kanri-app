@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>工事案件台帳</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Zen+Kaku+Gothic+New:wght@700;900&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+html{-webkit-text-size-adjust:100%}body{margin:0;font-size:14px}[hidden]{display:none!important}
+/* Layout: 帳票ふうの一枚もの。上にステータス別の集計タイル、下に案件一覧（横スクロール可の表）。編集はダイアログ。 */
+:root{
+  --bg:#f3f5f7; --surface:#ffffff; --surface-2:#eef1f4; --line:#d6dce3;
+  --fg:#1c2530; --muted:#5d6b7a; --accent:#1d4f8c; --accent-fg:#ffffff; --danger:#b4232c;
+  --s1:#f9d3d3; --s1t:#8f1d1d; --s2:#fbdcc6; --s2t:#8a3b0b; --s3:#fbeeb8; --s3t:#6e5200;
+  --s4:#d5efd0; --s4t:#225c1c; --s5:#cfe3f7; --s5t:#164a7d; --s6:#d3e6e4; --s6t:#1f5450;
+  --s7:#e7d8f5; --s7t:#5a2a86; --s8:#e1e4e8; --s8t:#454f5a;
+  --f-head:"Zen Kaku Gothic New","Noto Sans JP",system-ui,sans-serif;
+  --f-body:"Noto Sans JP","Hiragino Sans","Yu Gothic UI",system-ui,sans-serif;
+  --f-num:"IBM Plex Mono",ui-monospace,"SFMono-Regular",monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#12171d; --surface:#1a2129; --surface-2:#222b35; --line:#323d49;
+  --fg:#e5eaf0; --muted:#97a4b2; --accent:#6aa5e8; --accent-fg:#0d1a2a; --danger:#f07b82;
+  --s1:#4a2226; --s1t:#ffc2c2; --s2:#4a2d1b; --s2t:#ffcfa8; --s3:#453b14; --s3t:#f6e08c;
+  --s4:#1f3b1f; --s4t:#b8e7af; --s5:#1b3350; --s5t:#b3d5fa; --s6:#1d3836; --s6t:#aedbd6;
+  --s7:#34234a; --s7t:#dcc4f6; --s8:#2c333b; --s8t:#c3cbd4; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#12171d; --surface:#1a2129; --surface-2:#222b35; --line:#323d49;
+  --fg:#e5eaf0; --muted:#97a4b2; --accent:#6aa5e8; --accent-fg:#0d1a2a; --danger:#f07b82;
+  --s1:#4a2226; --s1t:#ffc2c2; --s2:#4a2d1b; --s2t:#ffcfa8; --s3:#453b14; --s3t:#f6e08c;
+  --s4:#1f3b1f; --s4t:#b8e7af; --s5:#1b3350; --s5t:#b3d5fa; --s6:#1d3836; --s6t:#aedbd6;
+  --s7:#34234a; --s7t:#dcc4f6; --s8:#2c333b; --s8t:#c3cbd4; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:14px;line-height:1.55}
+.wrap{max-width:1500px;margin:0 auto;padding-block:20px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:18px}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px}
+h1{font-family:var(--f-head);font-weight:900;font-size:1.6rem;margin:0;letter-spacing:.04em;text-wrap:balance}
+.sub{color:var(--muted);font-size:.85rem;margin:2px 0 0}
+.actions{display:flex;flex-wrap:wrap;gap:8px}
+button,.btn{font:inherit;cursor:pointer;border-radius:6px;border:1px solid var(--line);background:var(--surface);color:var(--fg);padding:7px 14px}
+button:hover{border-color:var(--accent)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.tile:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent);font-weight:700}
+.danger{color:var(--danger);border-color:var(--danger);background:transparent}
+.notice{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 14px;color:var(--muted)}
+/* summary */
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(135px,1fr));gap:8px}
+.tile{text-align:left;border:1px solid transparent;border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:2px;background:var(--sbg);color:var(--stx)}
+.tile.on{border-color:var(--stx);box-shadow:inset 0 0 0 1px var(--stx)}
+.tile .nm{font-weight:700;font-size:.85rem}
+.tile .ct{font-family:var(--f-num);font-size:1.25rem;line-height:1.2}
+.tile .ct small{font-family:var(--f-body);font-size:.75rem;margin-left:2px}
+.tile .am{font-family:var(--f-num);font-size:.8rem;opacity:.9}
+.totals{display:flex;flex-wrap:wrap;gap:8px 28px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 16px}
+.totals div{display:flex;flex-direction:column}
+.totals .k{font-size:.75rem;color:var(--muted);letter-spacing:.04em}
+.totals .v{font-family:var(--f-num);font-size:1.15rem;font-variant-numeric:tabular-nums}
+/* toolbar */
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.toolbar input[type=search]{flex:1 1 220px;min-width:0}
+input,select,textarea{font:inherit;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:6px 9px;min-width:0}
+label.chk{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:.85rem}
+.count{color:var(--muted);font-size:.85rem;margin-left:auto}
+/* table */
+.tablebox{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;min-width:1180px;font-variant-numeric:tabular-nums}
+th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;white-space:nowrap}
+th{position:sticky;top:0;background:var(--surface-2);font-size:.78rem;color:var(--muted);font-weight:700;cursor:pointer;user-select:none}
+th.num,td.num{text-align:right}
+td.txt{white-space:normal;min-width:160px;max-width:280px}
+tbody tr{cursor:pointer}
+tbody tr:hover td{background:var(--surface-2)}
+td.mono{font-family:var(--f-num);font-size:.85rem}
+.prop{font-weight:700}
+.cl{color:var(--muted);font-size:.78rem}
+select.st{border:none;border-radius:999px;padding:3px 8px;font-size:.8rem;font-weight:700;background:var(--sbg);color:var(--stx);cursor:pointer}
+.tag{display:inline-block;font-size:.75rem;padding:1px 8px;border-radius:999px;background:var(--surface-2);color:var(--muted)}
+.tag.ok{color:var(--s4t);background:var(--s4)}
+.tag.warn{color:var(--s2t);background:var(--s2)}
+.empty{padding:40px 16px;text-align:center;color:var(--muted)}
+/* dialog */
+dialog{border:none;border-radius:10px;padding:0;background:var(--surface);color:var(--fg);width:min(760px,calc(100vw - 24px));max-height:calc(100vh - 24px)}
+dialog::backdrop{background:rgba(10,15,20,.45)}
+.dlg{display:flex;flex-direction:column;max-height:calc(100vh - 24px)}
+.dlg-h{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:8px}
+.dlg-h h2{font-family:var(--f-head);margin:0;font-size:1.15rem}
+.dlg-b{padding:16px 18px;overflow-y:auto;display:flex;flex-direction:column;gap:16px}
+.dlg-f{padding:12px 18px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;align-items:center}
+.dlg-f .left{margin-right:auto;display:flex;gap:8px;align-items:center}
+fieldset{border:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px 12px}
+legend{font-size:.75rem;color:var(--muted);letter-spacing:.06em;font-weight:700;margin-bottom:6px;padding:0}
+.f{display:flex;flex-direction:column;gap:3px;min-width:0}
+.f span{font-size:.78rem;color:var(--muted)}
+.f.wide{grid-column:1/-1}
+textarea{min-height:64px;resize:vertical}
+/* quick add */
+.quick{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.quick .ql{font-weight:700;font-size:.85rem;white-space:nowrap}
+.quick input{flex:1 1 150px}
+.quick #qa_property{flex:2 1 200px}
+.quick select{flex:0 1 auto}
+/* view switch */
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{border:none;border-radius:0;padding:6px 14px}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);font-weight:700}
+/* board */
+.board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(240px,1fr);gap:10px;overflow-x:auto;padding-bottom:6px;align-items:start}
+.colm{background:var(--surface-2);border-radius:8px;display:flex;flex-direction:column;min-width:0;border:2px solid transparent}
+.colm.over{border-color:var(--accent)}
+.colm-h{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:8px 10px;border-radius:6px 6px 0 0;background:var(--sbg);color:var(--stx)}
+.colm-h .t{font-weight:700;font-size:.85rem}
+.colm-h .n{font-family:var(--f-num);font-size:.8rem}
+.colm-h button{padding:0 8px;line-height:1.6;background:transparent;color:var(--stx);border-color:var(--stx)}
+.colm-sum{font-family:var(--f-num);font-size:.75rem;color:var(--muted);padding:4px 10px 0}
+.cards{display:flex;flex-direction:column;gap:6px;padding:8px;min-height:60px}
+.card{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--stx);border-radius:6px;padding:8px 10px;cursor:grab;display:flex;flex-direction:column;gap:2px;text-align:left}
+.card:hover{border-color:var(--accent);border-left-color:var(--stx)}
+.card.dragging{opacity:.5}
+.card .prop{font-size:.9rem}
+.card .w{font-size:.8rem}
+.card .meta{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:.75rem;color:var(--muted)}
+.card .amt{font-family:var(--f-num);font-size:.85rem}
+.board .empty-col{color:var(--muted);font-size:.78rem;text-align:center;padding:10px 0}
+.more{border:none}
+.more summary{cursor:pointer;color:var(--accent);font-size:.85rem;font-weight:700}
+.more[open] summary{margin-bottom:12px}
+.more .inner{display:flex;flex-direction:column;gap:16px}
+.tabs{display:flex;gap:2px;overflow-x:auto;border-bottom:2px solid var(--line);padding-top:2px}
+.tabs button{border:1px solid var(--line);border-bottom:none;border-radius:6px 6px 0 0;background:var(--surface-2);color:var(--muted);padding:6px 14px;white-space:nowrap;display:flex;gap:6px;align-items:center}
+.tabs button[aria-selected="true"]{background:var(--surface);color:var(--fg);font-weight:700;border-color:var(--accent);box-shadow:inset 0 2px 0 var(--accent)}
+.tabs .n{font-family:var(--f-num);font-size:.75rem;color:var(--muted)}
+.menu{position:relative}
+.menu summary{list-style:none;cursor:pointer;border:1px solid var(--line);border-radius:6px;background:var(--surface);padding:7px 12px;line-height:1.55;font-weight:700}
+.menu summary::-webkit-details-marker{display:none}
+.menu-pop{position:absolute;right:0;top:calc(100% + 4px);z-index:5;background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.15);padding:6px;display:flex;flex-direction:column;gap:2px;min-width:240px}
+.menu-pop button,.menu-pop a{border:none;text-align:left;background:transparent;color:var(--fg);text-decoration:none;font-size:14px;padding:7px 14px;border-radius:6px}
+.menu-pop button:hover,.menu-pop a:hover{background:var(--surface-2)}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:8px 16px;border-radius:6px;font-size:.85rem;z-index:20}
+@media (max-width:560px){h1{font-size:1.3rem}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.drive{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.drive h2{font-family:var(--f-head);font-size:1rem;margin:0 0 6px}
+.drive p{margin:0 0 12px;color:var(--muted);font-size:.85rem}
+.drive .big{width:100%;padding:12px 16px;font-size:1rem;border-radius:8px}
+.drive-on{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;font-size:.85rem}
+.drive-on .dot{width:8px;height:8px;border-radius:50%;background:var(--s4t)}
+.drive-on #acct{word-break:break-all}
+.drive-on button{margin-left:auto;padding:4px 12px;font-size:.8rem}
+body.off .needs-login{display:none!important}
+.drive #loginMsg:empty{display:none}
+#loginMsg{margin:10px 0 0}
+</style>
+<meta name="theme-color" content="#1d4f8c">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body class="off">
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>工事案件台帳</h1>
+      <p class="sub">立会から入金まで、案件ごとの進み具合と金額をまとめて管理します。</p>
+    </div>
+    <div class="actions">
+      <button id="btnNew" type="button" class="primary needs-login">＋ 新規案件</button>
+      <details class="menu" id="menu"><summary aria-label="その他のメニュー" title="その他">…</summary>
+        <div class="menu-pop"><button id="btnImport" type="button">CSVから取り込む（初回の移行用）</button><a id="lnkSheet" class="btn menu-link" href="#" target="_blank" rel="noopener">元データのスプレッドシートを開く</a><button id="btnSettings" type="button">設定（GoogleクライアントID）</button></div>
+      </details>
+      <input id="fileCsv" type="file" accept=".csv,text/csv" hidden>
+    </div>
+  </header>
+
+  <section class="drive" id="drive" aria-label="Googleドライブ">
+    <div id="driveOff">
+      <h2>Googleドライブ</h2>
+      <p>接続すると、案件がGoogleドライブの「工事案件台帳アプリ」フォルダに自動で保存されます。パソコンとスマホのどちらからでも、同じデータを見たり編集したりできます。</p>
+      <button id="btnLogin" type="button" class="primary big" disabled>Googleでログインして接続</button>
+    </div>
+    <div id="driveOn" class="drive-on" hidden>
+      <span class="dot" aria-hidden="true"></span><strong>Googleドライブに接続中</strong><span class="cl" id="acct"></span>
+      <button id="btnLogout" type="button">ログアウト</button>
+    </div>
+    <p class="cl" id="loginMsg"></p>
+  </section>
+
+  <div id="notice" class="notice" hidden></div>
+
+  <nav class="tabs needs-login" id="tabs" role="tablist" aria-label="担当者"></nav>
+
+  <section aria-label="ステータス別集計" class="needs-login">
+    <div class="tiles" id="tiles"></div>
+  </section>
+  <div class="totals needs-login" id="totals"></div>
+
+  <form class="quick needs-login" id="quick" autocomplete="off">
+    <span class="ql">かんたん追加</span>
+    <input id="qa_property" placeholder="物件名（必須）" aria-label="物件名">
+    <input id="qa_room" placeholder="部屋番号" aria-label="部屋番号" style="flex:0 1 90px">
+    <input id="qa_work" placeholder="工事内容" aria-label="工事内容">
+    <input id="qa_client" placeholder="管理会社・お客様（空欄＝一般）" aria-label="管理会社・お客様名" list="clients">
+    <input id="qa_assignee" placeholder="担当者" aria-label="担当者" list="assignees" style="flex:0 1 120px">
+    <select id="qa_status" aria-label="進捗状況"></select>
+    <button type="submit" class="primary">追加</button>
+  </form>
+
+  <div class="toolbar needs-login">
+    <div class="seg" role="group" aria-label="表示切り替え">
+      <button type="button" id="vList" aria-pressed="true">一覧</button>
+      <button type="button" id="vBoard" aria-pressed="false">進捗別</button>
+    </div>
+    <input id="q" type="search" placeholder="物件名・お客様・工事内容・住所で検索">
+    <select id="fClient" aria-label="管理会社で絞り込み"><option value="">管理会社：すべて</option></select>
+    <label class="chk"><input id="hideDone" type="checkbox">入金済みを隠す</label>
+    <span class="count" id="count"></span>
+  </div>
+
+  <div class="board needs-login" id="board" hidden></div>
+
+  <div class="tablebox needs-login" id="listView">
+    <table>
+      <thead><tr>
+        <th data-k="status">進捗状況</th>
+        <th data-k="property">物件名 / 管理会社・お客様</th>
+        <th data-k="assignee">担当</th>
+        <th data-k="room">部屋</th>
+        <th data-k="work">工事内容</th>
+        <th data-k="visitDate">立会日時</th>
+        <th data-k="utility">水電気</th>
+        <th data-k="startDate">開始日</th>
+        <th data-k="plannedStart">着工予定</th>
+        <th data-k="plannedEnd">完了予定</th>
+        <th data-k="doneDate">完了日</th>
+        <th data-k="amount" class="num">工事金額(税込)</th>
+        <th data-k="referral" class="num">紹介料(税別)</th>
+        <th data-k="invoiceReq">請求書依頼</th>
+        <th data-k="notes">備考</th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div id="empty" class="empty" hidden></div>
+  </div>
+</div>
+
+<dialog id="dlg">
+  <form id="form" class="dlg" method="dialog">
+    <div class="dlg-h"><h2 id="dlgTitle">新規案件</h2><button type="button" id="btnClose" aria-label="閉じる">✕</button></div>
+    <div class="dlg-b">
+      <fieldset><legend>案件</legend>
+        <label class="f"><span>管理会社・お客様名</span><input id="i_client" name="client" list="clients" placeholder="一般"></label>
+        <label class="f"><span>担当者</span><input id="i_assignee" name="assignee" list="assignees"></label>
+        <label class="f"><span>物件名 *</span><input id="i_property" name="property" required></label>
+        <label class="f"><span>部屋番号</span><input id="i_room" name="room"></label>
+        <label class="f wide"><span>工事内容</span><input id="i_work" name="work"></label>
+        <label class="f wide"><span>住所</span><input id="i_address" name="address"></label>
+      </fieldset>
+      <fieldset><legend>進捗</legend>
+        <label class="f"><span>工事進捗状況</span><select id="i_status" name="status"></select></label>
+        <label class="f"><span>立会日</span><input id="i_visitDate" name="visitDate" type="date"></label>
+        <label class="f"><span>立会時間</span><input id="i_visitTime" name="visitTime" type="time"></label>
+        <label class="f"><span>水電気依頼</span><select id="i_utility" name="utility"><option value="">—</option><option>要手配</option><option>手配済み</option><option>手配不要</option></select></label>
+      </fieldset>
+      <details class="more" id="more"><summary>日程・金額・請求などを入力する</summary><div class="inner">
+      <fieldset><legend>日程</legend>
+        <label class="f"><span>開始日</span><input id="i_startDate" name="startDate" type="date"></label>
+        <label class="f"><span>中止日</span><input id="i_cancelDate" name="cancelDate" type="date"></label>
+        <label class="f"><span>着工予定日</span><input id="i_plannedStart" name="plannedStart" type="date"></label>
+        <label class="f"><span>完了予定日</span><input id="i_plannedEnd" name="plannedEnd" type="date"></label>
+        <label class="f"><span>完了日</span><input id="i_doneDate" name="doneDate" type="date"></label>
+      </fieldset>
+      <fieldset><legend>金額・請求</legend>
+        <label class="f"><span>工事金額（税込・円）</span><input id="i_amount" name="amount" inputmode="numeric" placeholder="1,300,000"></label>
+        <label class="f"><span>紹介料（税別・円）</span><input id="i_referral" name="referral" inputmode="numeric"></label>
+        <label class="f"><span>請求書発行依頼</span><select id="i_invoiceReq" name="invoiceReq"><option value="">—</option><option>依頼する</option><option>依頼済み</option></select></label>
+        <label class="f wide"><span>備考（ご報告事項等）</span><textarea id="i_notes" name="notes"></textarea></label>
+      </fieldset>
+      </div></details>
+    </div>
+    <div class="dlg-f">
+      <div class="left">
+        <button type="button" id="btnDelete" class="danger" hidden>削除</button>
+        <span id="delConfirm" hidden>本当に削除しますか？ <button type="button" id="btnDeleteYes" class="danger">削除する</button> <button type="button" id="btnDeleteNo">やめる</button></span>
+      </div>
+      <button type="button" id="btnCancel">キャンセル</button>
+      <button type="submit" class="primary" id="btnSave">保存</button>
+    </div>
+  </form>
+</dialog>
+<datalist id="clients"></datalist>
+<datalist id="assignees"></datalist>
+
+<dialog id="dlgImport">
+  <div class="dlg">
+    <div class="dlg-h"><h2>CSV取り込み</h2></div>
+    <div class="dlg-b" id="importBody"></div>
+    <div class="dlg-f"><button type="button" id="impCancel">キャンセル</button><button type="button" class="primary" id="impGo">取り込む</button></div>
+  </div>
+</dialog>
+
+<dialog id="dlgSet">
+  <form class="dlg" id="setForm">
+    <div class="dlg-h"><h2>設定</h2></div>
+    <div class="dlg-b">
+      <label class="f"><span>GoogleクライアントID（…apps.googleusercontent.com）</span><input id="setCid" autocomplete="off" spellcheck="false"></label>
+      <p class="cl">ほかの it-palette のアプリと同じクライアントIDが使えます。この端末のブラウザに保存されます。</p>
+    </div>
+    <div class="dlg-f"><button type="button" id="setCancel">キャンセル</button><button type="submit" class="primary">保存してログインを試す</button></div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" hidden></div>
+
+
+
+<script>
+const STATUSES=["立会前・見積前","見積中","返答待ち","受注（着工待ち）","工事中","工事完了","請求書発行済","ご入金済み"];
+const MARK=["①","②","③","④","⑤","⑥","⑦","⑧"];
+const FIELDS=["assignee","client","property","room","work","visitDate","visitTime","status","utility","startDate","cancelDate","plannedStart","plannedEnd","doneDate","amount","referral","invoiceReq","notes","address"];
+const $=id=>document.getElementById(id);
+let col=null, items=[], loaded=false, canWrite=true;
+let tab=null; // null=全員, ""=担当未設定
+try{const k=localStorage.getItem("anken-tab");if(k!=null)tab=k==="*"?null:k}catch(_){}
+function scoped(){return tab===null?items:items.filter(i=>(i.assignee||"")===tab)}
+let filterStatus=null, sortKey="status", sortDir=1, editingId=null;
+
+const yen=n=>(n==null||n==="")?"":"¥"+Math.round(n).toLocaleString("ja-JP");
+const exTax=n=>Math.floor((n||0)/1.1);
+const sVars=s=>`--sbg:var(--s${s});--stx:var(--s${s}t)`;
+const md=d=>{if(!d)return"";const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(d);return m?`${+m[2]}/${+m[3]}`:d};
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const toNum=v=>{const s=String(v??"").replace(/[¥,，円\s]/g,"");if(s==="")return null;const n=Number(s);return isFinite(n)?n:null};
+function toast(t){const el=$("toast");el.textContent=t;el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>el.hidden=true,2200)}
+function note(t){const el=$("notice");el.textContent=t||"";el.hidden=!t}
+
+// status select options
+$("i_status").innerHTML=STATUSES.map((s,i)=>`<option value="${i+1}">${MARK[i]} ${s}</option>`).join("");
+$("qa_status").innerHTML=$("i_status").innerHTML;
+let view="list";
+
+function renderTiles(){
+  const by=STATUSES.map(()=>({n:0,sum:0}));
+  for(const it of scoped()){const s=(it.status|0)||1;by[s-1].n++;by[s-1].sum+=it.amount||0}
+  $("tiles").innerHTML=STATUSES.map((s,i)=>`<button type="button" class="tile${filterStatus===i+1?" on":""}" data-s="${i+1}" style="${sVars(i+1)}" aria-pressed="${filterStatus===i+1}">
+    <span class="nm">${MARK[i]} ${s}</span><span class="ct">${by[i].n}<small>件</small></span><span class="am">${by[i].sum?yen(by[i].sum):"—"}</span></button>`).join("");
+  const active=[4,5,6,7].reduce((a,s)=>a+by[s-1].sum,0);
+  const unpaid=[6,7].reduce((a,s)=>a+by[s-1].sum,0);
+  const ref=scoped().filter(i=>i.status>=4).reduce((a,i)=>a+(i.referral||0),0);
+  $("totals").innerHTML=`
+    <div><span class="k">受注〜請求書発行済（④〜⑦）税込</span><span class="v">${yen(active)}</span></div>
+    <div><span class="k">同 税別</span><span class="v">${yen(exTax(active))}</span></div>
+    <div><span class="k">未入金（⑥⑦）税込</span><span class="v">${yen(unpaid)}</span></div>
+    <div><span class="k">紹介料合計（④以降・税別）</span><span class="v">${yen(ref)}</span></div>`;
+}
+
+function visible(){
+  const q=$("q").value.trim().toLowerCase(), cl=$("fClient").value, hide=$("hideDone").checked;
+  let v=scoped().filter(it=>{
+    if(filterStatus&&it.status!==filterStatus)return false;
+    if(hide&&it.status===8&&filterStatus!==8)return false;
+    if(cl&&(it.client||"")!==cl)return false;
+    if(q){const hay=[it.client,it.property,it.room,it.work,it.address,it.notes].join(" ").toLowerCase();if(!hay.includes(q))return false}
+    return true});
+  v.sort((a,b)=>{const x=a[sortKey],y=b[sortKey];
+    const ex=x==null||x==="",ey=y==null||y==="";if(ex&&ey)return 0;if(ex)return 1;if(ey)return -1;
+    const r=typeof x==="number"&&typeof y==="number"?x-y:String(x).localeCompare(String(y),"ja");
+    return r*sortDir||String(a.property||"").localeCompare(String(b.property||""),"ja")});
+  return v;
+}
+
+function renderRows(){
+  const v=visible();
+  $("count").textContent=`${v.length} / ${scoped().length} 件`;
+  $("rows").innerHTML=v.map(it=>{const s=it.status||1;
+    const util=it.utility?`<span class="tag${it.utility==="要手配"?" warn":it.utility==="手配済み"?" ok":""}">${esc(it.utility)}</span>`:"";
+    const inv=it.invoiceReq?`<span class="tag${it.invoiceReq==="依頼する"?" warn":" ok"}">${esc(it.invoiceReq)}</span>`:"";
+    return `<tr data-id="${esc(it.id)}">
+    <td><select class="st" data-id="${esc(it.id)}" style="${sVars(s)}" aria-label="進捗状況" ${canWrite?"":"disabled"}>${STATUSES.map((n,i)=>`<option value="${i+1}"${s===i+1?" selected":""}>${MARK[i]} ${n}</option>`).join("")}</select></td>
+    <td><div class="prop">${esc(it.property)}</div><div class="cl">${esc(it.client)}</div></td>
+    <td>${esc(it.assignee)}</td>
+    <td>${esc(it.room)}</td>
+    <td class="txt">${esc(it.work)}</td>
+    <td class="mono">${md(it.visitDate)}${it.visitTime?" "+esc(it.visitTime):""}</td>
+    <td>${util}</td>
+    <td class="mono">${md(it.startDate)}${it.cancelDate?`<div class="cl">中止 ${md(it.cancelDate)}</div>`:""}</td>
+    <td class="mono">${md(it.plannedStart)}</td>
+    <td class="mono">${md(it.plannedEnd)}</td>
+    <td class="mono">${md(it.doneDate)}</td>
+    <td class="num mono">${yen(it.amount)}</td>
+    <td class="num mono">${yen(it.referral)}</td>
+    <td>${inv}</td>
+    <td class="txt">${esc(it.notes)}</td></tr>`}).join("");
+  const e=$("empty");
+  if(!loaded){e.hidden=false;e.textContent="案件データを読み込んでいます…"}
+  else if(!items.length){e.hidden=false;e.textContent="まだ案件がありません。「かんたん追加」か「＋ 新規案件」から1件目を登録してください。スプレッドシートから移すときは、右上の「…」から「CSVから取り込む」を選びます。"}
+  else if(!v.length){e.hidden=false;e.textContent="条件に合う案件がありません。"}
+  else e.hidden=true;
+  document.querySelectorAll("th[data-k]").forEach(th=>{th.textContent=th.textContent.replace(/ [▲▼]$/,"");if(th.dataset.k===sortKey)th.textContent+=sortDir>0?" ▲":" ▼"});
+}
+
+function renderClients(){
+  const set=[...new Set(items.map(i=>i.client).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ja"));
+  const cur=$("fClient").value;
+  $("fClient").innerHTML=`<option value="">管理会社：すべて</option>`+set.map(c=>`<option${c===cur?" selected":""}>${esc(c)}</option>`).join("");
+  $("clients").innerHTML=set.map(c=>`<option value="${esc(c)}"></option>`).join("");
+}
+function renderBoard(){
+  const v=visible();
+  const shown=filterStatus?[filterStatus]:STATUSES.map((_,i)=>i+1).filter(s=>!($("hideDone").checked&&s===8));
+  $("board").innerHTML=shown.map(s=>{const list=v.filter(it=>(it.status||1)===s);const sum=list.reduce((a,i)=>a+(i.amount||0),0);
+    return `<section class="colm" data-s="${s}" style="${sVars(s)}">
+      <div class="colm-h"><span class="t">${MARK[s-1]} ${STATUSES[s-1]}</span><span class="n">${list.length}件</span>${canWrite?`<button type="button" class="addin" data-s="${s}" aria-label="${STATUSES[s-1]}に追加" title="この状態で新規追加">＋</button>`:""}</div>
+      ${sum?`<div class="colm-sum">税込 ${yen(sum)}</div>`:""}
+      <div class="cards">${list.map(it=>`<div class="card" draggable="${canWrite}" data-id="${esc(it.id)}" tabindex="0">
+        <span class="prop">${esc(it.property)}${it.room?` <span class="cl">${esc(it.room)}</span>`:""}</span>
+        <span class="cl">${esc(it.client)}${it.assignee&&tab===null?` ・担当 ${esc(it.assignee)}`:""}</span>
+        ${it.work?`<span class="w">${esc(it.work)}</span>`:""}
+        <span class="meta">${it.visitDate?`<span>立会 ${md(it.visitDate)}${it.visitTime?" "+esc(it.visitTime):""}</span>`:""}${it.plannedStart?`<span>着工 ${md(it.plannedStart)}</span>`:""}${it.plannedEnd?`<span>完了予定 ${md(it.plannedEnd)}</span>`:""}${it.doneDate?`<span>完了 ${md(it.doneDate)}</span>`:""}${it.utility?`<span>水電気 ${esc(it.utility)}</span>`:""}</span>
+        ${it.amount?`<span class="amt">${yen(it.amount)}</span>`:""}
+      </div>`).join("")||`<div class="empty-col">案件なし</div>`}</div></section>`}).join("");
+}
+function setView(vw){view=vw==="board"?"board":"list";
+  $("vList").setAttribute("aria-pressed",view==="list");$("vBoard").setAttribute("aria-pressed",view==="board");
+  $("board").hidden=view!=="board";$("listView").hidden=view!=="list";
+  try{localStorage.setItem("anken-view",view)}catch(_){}
+  renderMain()}
+function renderMain(){renderRows();if(view==="board")renderBoard()}
+function renderTabs(){
+  const names=[...new Set(items.map(i=>i.assignee||"").filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ja"));
+  if(tab&&!names.includes(tab))names.push(tab);
+  const list=[[null,"全員",items.length],...names.map(n=>[n,n,items.filter(i=>i.assignee===n).length])];
+  if(items.some(i=>!i.assignee)||tab==="")list.push(["","担当未設定",items.filter(i=>!i.assignee).length]);
+  $("tabs").innerHTML=list.map(([k,l,n])=>`<button type="button" role="tab" aria-selected="${tab===k}" data-k="${k===null?"*":esc(k)}">${esc(l)}<span class="n">${n}</span></button>`).join("");
+  $("assignees").innerHTML=names.map(n=>`<option value="${esc(n)}"></option>`).join("");
+}
+function render(){renderTabs();renderTiles();renderClients();renderMain()}
+
+// events
+$("tiles").addEventListener("click",e=>{const t=e.target.closest(".tile");if(!t)return;const s=+t.dataset.s;filterStatus=filterStatus===s?null:s;render()});
+["q","fClient","hideDone"].forEach(id=>$(id).addEventListener("input",renderMain));
+$("vList").addEventListener("click",()=>setView("list"));
+$("tabs").addEventListener("click",e=>{const b=e.target.closest("button[data-k]");if(!b)return;const k=b.dataset.k;tab=k==="*"?null:k;try{localStorage.setItem("anken-tab",k)}catch(_){}$("qa_assignee").value=tab||"";render()});
+$("qa_assignee").value=tab||"";
+$("vBoard").addEventListener("click",()=>setView("board"));
+async function setStatus(id,s){const it=items.find(i=>i.id===id);if(!it||!col||it.status===s)return;
+  const prev=it.status;it.status=s;render();
+  try{await col.doc(id).update({status:s,updatedAt:new Date().toISOString()});toast(`${it.property}：${MARK[s-1]} ${STATUSES[s-1]} に変更しました`)}catch(err){it.status=prev;render();fail(err)}}
+$("board").addEventListener("click",e=>{const a=e.target.closest(".addin");if(a){openEdit(null,+a.dataset.s);return}
+  const c=e.target.closest(".card");if(c)openEdit(c.dataset.id)});
+$("board").addEventListener("keydown",e=>{if(e.key==="Enter"){const c=e.target.closest(".card");if(c)openEdit(c.dataset.id)}});
+let dragId=null;
+$("board").addEventListener("dragstart",e=>{const c=e.target.closest(".card");if(!c)return;dragId=c.dataset.id;c.classList.add("dragging");try{e.dataTransfer.setData("text/plain",dragId);e.dataTransfer.effectAllowed="move"}catch(_){}});
+$("board").addEventListener("dragend",e=>{const c=e.target.closest(".card");if(c)c.classList.remove("dragging");document.querySelectorAll(".colm.over").forEach(x=>x.classList.remove("over"));dragId=null});
+$("board").addEventListener("dragover",e=>{const col_=e.target.closest(".colm");if(!col_||!dragId)return;e.preventDefault();document.querySelectorAll(".colm.over").forEach(x=>{if(x!==col_)x.classList.remove("over")});col_.classList.add("over")});
+$("board").addEventListener("drop",e=>{const col_=e.target.closest(".colm");if(!col_||!dragId)return;e.preventDefault();col_.classList.remove("over");setStatus(dragId,+col_.dataset.s)});
+$("quick").addEventListener("submit",async e=>{e.preventDefault();
+  const p=$("qa_property").value.trim();if(!p){$("qa_property").focus();toast("物件名を入力してください");return}
+  if(!col){toast("データ保存に接続できていません");return}
+  const now=new Date().toISOString();const d={};for(const f of FIELDS)d[f]="";
+  Object.assign(d,{property:p,room:$("qa_room").value.trim(),work:$("qa_work").value.trim(),client:$("qa_client").value.trim()||"一般",assignee:$("qa_assignee").value.trim(),status:+$("qa_status").value||1,amount:null,referral:null,createdAt:now,updatedAt:now});
+  try{await col.add(d);["qa_property","qa_room","qa_work"].forEach(id=>$(id).value="");$("qa_property").focus();toast(`「${p}」を追加しました`)}catch(err){fail(err)}});
+document.querySelector("thead").addEventListener("click",e=>{const th=e.target.closest("th[data-k]");if(!th)return;const k=th.dataset.k;if(sortKey===k)sortDir*=-1;else{sortKey=k;sortDir=1}renderRows()});
+$("rows").addEventListener("click",e=>{if(e.target.closest("select"))return;const tr=e.target.closest("tr[data-id]");if(tr)openEdit(tr.dataset.id)});
+$("rows").addEventListener("change",e=>{const sel=e.target.closest("select.st");if(sel)setStatus(sel.dataset.id,+sel.value)});
+
+function fail(err){console.error(err);const m=err&&err.message||"";toast(m&&/削除/.test(m)?m:"保存できませんでした。通信状況を確認してもう一度お試しください。");refresh(true)}
+
+function openEdit(id,st){
+  editingId=id||null;const it=id?items.find(i=>i.id===id):{status:st||1,client:"一般",assignee:tab||""};
+  $("more").open=!!id;
+  $("dlgTitle").textContent=id?"案件を編集":"新規案件";
+  for(const f of FIELDS){const el=$("i_"+f);if(!el)continue;let v=it[f];
+    if(f==="amount"||f==="referral")v=v==null?"":Number(v).toLocaleString("ja-JP");
+    el.value=v??""}
+  $("btnDelete").hidden=!id;$("delConfirm").hidden=true;
+  $("btnSave").disabled=!canWrite;
+  $("dlg").showModal();
+}
+$("btnNew").addEventListener("click",()=>openEdit(null));
+$("btnClose").addEventListener("click",()=>$("dlg").close());
+$("btnCancel").addEventListener("click",()=>$("dlg").close());
+$("btnDelete").addEventListener("click",()=>{$("btnDelete").hidden=true;$("delConfirm").hidden=false});
+$("btnDeleteNo").addEventListener("click",()=>{$("btnDelete").hidden=false;$("delConfirm").hidden=true});
+$("btnDeleteYes").addEventListener("click",async()=>{if(!editingId||!col)return;try{await col.doc(editingId).delete();$("dlg").close();toast("削除しました")}catch(err){fail(err)}});
+$("form").addEventListener("submit",async e=>{e.preventDefault();if(!col){toast("データ保存に接続できていません");return}
+  const d={};for(const f of FIELDS){const el=$("i_"+f);if(!el)continue;d[f]=el.value.trim()}
+  d.status=+d.status||1;d.amount=toNum(d.amount);d.referral=toNum(d.referral);
+  if(!d.property){$("i_property").focus();return}
+  const now=new Date().toISOString();d.updatedAt=now;
+  $("btnSave").disabled=true;
+  try{
+    if(editingId){const orig=items.find(i=>i.id===editingId)||{};const ch={};for(const k of FIELDS){if((orig[k]??"")!==(d[k]??""))ch[k]=d[k]}
+      if(!Object.keys(ch).length){$("dlg").close();return}ch.updatedAt=now;await col.doc(editingId).update(ch)}
+    else{d.createdAt=now;await col.add(d)}
+    $("dlg").close();toast(editingId?"保存しました":"案件を追加しました")
+  }catch(err){fail(err)}finally{$("btnSave").disabled=!canWrite}});
+
+// CSV
+const HEAD={assignee:["担当者","担当"],client:["管理会社・お客様名","管理会社","お客様名"],property:["物件名"],room:["部屋番号"],work:["工事内容"],visitDate:["立会日時","立会日"],visitTime:["立会時間"],status:["工事進捗状況","進捗状況"],utility:["水電気依頼"],startDate:["開始日"],cancelDate:["中止日"],plannedStart:["着工予定日"],plannedEnd:["完了予定日"],doneDate:["完了日"],amount:["工事金額（税込）","工事金額(税込)","工事金額"],referral:["紹介料（税別）","紹介料(税別)","紹介料"],invoiceReq:["請求書発行依頼"],notes:["備考（ご報告事項等）","備考"],address:["住所"]};
+const DATEF=["visitDate","startDate","cancelDate","plannedStart","plannedEnd","doneDate"];
+function parseCSV(text){const rows=[];let row=[],cell="",q=false;text=text.replace(/^﻿/,"");
+  for(let i=0;i<text.length;i++){const c=text[i];
+    if(q){if(c==='"'){if(text[i+1]==='"'){cell+='"';i++}else q=false}else cell+=c}
+    else if(c==='"')q=true;else if(c===","){row.push(cell);cell=""}
+    else if(c==="\n"||c==="\r"){if(c==="\r"&&text[i+1]==="\n")i++;row.push(cell);rows.push(row);row=[];cell=""}
+    else cell+=c}
+  if(cell!==""||row.length){row.push(cell);rows.push(row)}return rows}
+function normDate(s){s=String(s||"").trim();if(!s)return"";let m=/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})/.exec(s);
+  if(m)return`${m[1]}-${m[2].padStart(2,"0")}-${m[3].padStart(2,"0")}`;
+  m=/^(\d{1,2})\/(\d{1,2})$/.exec(s);if(m)return`${new Date().getFullYear()}-${m[1].padStart(2,"0")}-${m[2].padStart(2,"0")}`;return null}
+function normStatus(s){s=String(s||"").trim();const i=MARK.findIndex(m=>s.startsWith(m));if(i>=0)return i+1;
+  const n=parseInt(s,10);if(n>=1&&n<=8)return n;const j=STATUSES.findIndex(x=>s.includes(x.replace(/（.*/,"")));return j>=0?j+1:1}
+let pending=[];
+function rowsToItems(rows){
+  const norm=h=>String(h).replace(/\s|\n/g,"");
+  let hi=rows.findIndex(r=>r.some(c=>norm(c)==="物件名"));if(hi<0)return null;
+  const hdr=rows[hi].map(norm);const map={};
+  for(const[f,names]of Object.entries(HEAD)){const idx=hdr.findIndex(h=>names.some(n=>norm(n)===h));if(idx>=0)map[f]=idx}
+  const out=[];
+  for(const r of rows.slice(hi+1)){const d={};for(const f of FIELDS)d[f]=map[f]!=null?String(r[map[f]]??"").trim():"";
+    if(!d.property)continue;d.status=normStatus(d.status);d.amount=toNum(d.amount);d.referral=toNum(d.referral);
+    const extra=[];for(const f of DATEF){const n=normDate(d[f]);if(n===null){extra.push(d[f]);d[f]=""}else d[f]=n}
+    if(extra.length)d.notes=[d.notes,...extra].filter(Boolean).join(" / ");
+    out.push(d)}
+  return out}
+$("btnImport").addEventListener("click",()=>{$("menu").open=false;$("fileCsv").click()});
+$("lnkSheet").addEventListener("click",()=>{$("menu").open=false});
+document.addEventListener("click",e=>{if(!e.target.closest("#menu"))$("menu").open=false});
+$("fileCsv").addEventListener("change",async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
+  let text=await f.text();if(text.includes(String.fromCharCode(0xFFFD))){try{text=new TextDecoder("shift_jis").decode(await f.arrayBuffer())}catch(_){}}
+  const list=rowsToItems(parseCSV(text));const b=$("importBody");
+  if(!list){b.textContent="「物件名」の見出し行が見つかりませんでした。スプレッドシートの一覧シートをそのままCSVで書き出したファイルを選んでください。";pending=[];$("impGo").disabled=true}
+  else{pending=list;$("impGo").disabled=!list.length||!canWrite;
+    const by=STATUSES.map((s,i)=>`${MARK[i]} ${list.filter(x=>x.status===i+1).length}件`).join("　");
+    b.innerHTML=`<p><strong>${list.length}件</strong>の案件が見つかりました。既存の案件に<strong>追加</strong>されます。</p><p class="cl">${esc(by)}</p><p class="cl">日付として読めなかった値（例：「10月末施工」）は備考に移します。</p><label class="f"><span>担当者（担当者タブごとに書き出したCSVなら、ここに名前を入れてください）</span><input id="imp_assignee" list="assignees" value="${esc(tab||"")}"></label>`}
+  $("dlgImport").showModal()});
+$("impCancel").addEventListener("click",()=>$("dlgImport").close());
+$("impGo").addEventListener("click",async()=>{if(!col||!pending.length)return;const btn=$("impGo");btn.disabled=true;let n=0;const now=new Date().toISOString();
+  try{const defA=($("imp_assignee")?.value||"").trim();btn.textContent=`取り込み中…`;applyData(await run("addItems",pending.map(d=>({...d,assignee:d.assignee||defA,createdAt:now,updatedAt:now}))));n=pending.length
+    $("dlgImport").close();toast(`${n}件を取り込みました`)}catch(err){fail(err);toast(`${n}件まで取り込みました`)}finally{btn.textContent="取り込む";pending=[]}});
+
+{let v0=location.hash==="#board"?"board":location.hash==="#list"?"list":null;
+ if(!v0){try{v0=localStorage.getItem("anken-view")}catch(_){}}
+ setView(v0||"list")}
+window.addEventListener("hashchange",()=>{if(location.hash==="#board")setView("board");else if(location.hash==="#list")setView("list")});
+render();
+
+// ---- Google Apps Script との通信 ----
+// ---- Google ログインとマイドライブ（スプレッドシート）への保存 ----
+const APP_KEY="anken-daicho", SHEET="案件", DATA_TITLE="工事案件台帳データ";
+const COLS=[["id","ID"],["assignee","担当者"],["client","管理会社・お客様名"],["property","物件名"],["room","部屋番号"],["work","工事内容"],["visitDate","立会日"],["visitTime","立会時間"],["status","進捗(1〜8)"],["utility","水電気依頼"],["startDate","開始日"],["cancelDate","中止日"],["plannedStart","着工予定日"],["plannedEnd","完了予定日"],["doneDate","完了日"],["amount","工事金額(税込)"],["referral","紹介料(税別)"],["invoiceReq","請求書発行依頼"],["notes","備考"],["address","住所"],["createdAt","登録日時"],["updatedAt","更新日時"]];
+const KEYS=COLS.map(c=>c[0]), NUMERIC={status:1,amount:1,referral:1}, DATEKEYS={visitDate:1,startDate:1,cancelDate:1,plannedStart:1,plannedEnd:1,doneDate:1};
+const colL=i=>{let s="",n=i+1;while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26)}return s};
+const LASTCOL=colL(KEYS.length-1);
+const R=a=>encodeURIComponent(`'${SHEET}'!${a}`);
+const SHEETS="https://sheets.googleapis.com/v4/spreadsheets", DRIVE="https://www.googleapis.com/drive/v3/files";
+let token=null, tokenExp=0, fileId=null, sheetGid=null, tokenClient=null, pendingAuth=null;
+try{const t=JSON.parse(sessionStorage.getItem("anken-token")||"null");if(t&&t.exp>Date.now()){token=t.token;tokenExp=t.exp}}catch(_){}
+
+const DEFAULT_CLIENT_ID=""; // 全員に同じIDを使うならここに書いておくと、設定の入力が不要になります
+function clientId(){let c="";try{c=localStorage.getItem("anken-client-id")||""}catch(_){}return c||DEFAULT_CLIENT_ID}
+function setConnected(on){document.body.classList.toggle("off",!on);$("driveOff").hidden=on;$("driveOn").hidden=!on;if(on)$("loginMsg").textContent=""}
+function needLogin(msg){token=null;try{sessionStorage.removeItem("anken-token")}catch(_){}
+  setConnected(false);$("loginMsg").textContent=msg||"";}
+async function gapi(method,url,body){
+  if(!token||Date.now()>tokenExp){needLogin("ログインの有効期限が切れました。もう一度ログインしてください。");throw new Error("ログインが必要です")}
+  const r=await fetch(url,{method,headers:Object.assign({Authorization:"Bearer "+token},body?{"Content-Type":"application/json"}:{}),body:body?JSON.stringify(body):undefined});
+  if(r.status===401){needLogin("ログインの有効期限が切れました。もう一度ログインしてください。");throw new Error("ログインが必要です")}
+  if(!r.ok){const t=await r.text();if(/SERVICE_DISABLED|has not been used|is disabled/.test(t)){const api=/sheets/.test(url)?"Google Sheets API":"Google Drive API";throw new Error(`Google Cloud で「${api}」が有効になっていません。Google Cloud コンソールの「APIとサービス」→「ライブラリ」で有効にしてから、もう一度ログインしてください。`)}throw new Error("Google API エラー "+r.status+"："+t.slice(0,300))}
+  return r.status===204?null:r.json();
+}
+const FOLDER_NAME="工事案件台帳アプリ", FOLDER_MIME="application/vnd.google-apps.folder", SHEET_MIME="application/vnd.google-apps.spreadsheet";
+async function findApp(kind,mime){const q=encodeURIComponent(`appProperties has { key='app' and value='${APP_KEY}' } and appProperties has { key='kind' and value='${kind}' } and mimeType='${mime}' and trashed=false`);
+  const l=await gapi("GET",`${DRIVE}?q=${q}&fields=files(id)&spaces=drive&orderBy=createdTime`);return l.files&&l.files[0]?l.files[0].id:null}
+async function ensureFile(){
+  fileId=await findApp("data",SHEET_MIME);
+  if(!fileId){
+    let folder=await findApp("folder",FOLDER_MIME);
+    if(!folder)folder=(await gapi("POST",DRIVE+"?fields=id",{name:FOLDER_NAME,mimeType:FOLDER_MIME,appProperties:{app:APP_KEY,kind:"folder"}})).id;
+    fileId=(await gapi("POST",DRIVE+"?fields=id",{name:DATA_TITLE,mimeType:SHEET_MIME,parents:[folder],appProperties:{app:APP_KEY,kind:"data"}})).id;
+    const m=await gapi("GET",`${SHEETS}/${fileId}?fields=sheets.properties`);const gid=m.sheets[0].properties.sheetId;
+    await gapi("POST",`${SHEETS}/${fileId}:batchUpdate`,{requests:[
+      {updateSheetProperties:{properties:{sheetId:gid,title:SHEET,gridProperties:{frozenRowCount:1}},fields:"title,gridProperties.frozenRowCount"}},
+      {updateCells:{start:{sheetId:gid,rowIndex:0,columnIndex:0},fields:"userEnteredValue,userEnteredFormat.textFormat.bold",rows:[{values:COLS.map(c=>({userEnteredValue:{stringValue:c[1]},userEnteredFormat:{textFormat:{bold:true}}}))}]}}]});
+  }
+  const meta=await gapi("GET",`${SHEETS}/${fileId}?fields=sheets.properties`);
+  const sh=(meta.sheets||[]).find(s=>s.properties.title===SHEET);
+  if(!sh)throw new Error(`データファイルに「${SHEET}」シートが見つかりません`);
+  sheetGid=sh.properties.sheetId;
+}
+function toISODate(v){const m=/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})$/.exec(String(v).trim());return m?`${m[1]}-${m[2].padStart(2,"0")}-${m[3].padStart(2,"0")}`:String(v)}
+function toRow(d){return KEYS.map(k=>{const v=d[k];if(NUMERIC[k])return(v===""||v==null||isNaN(Number(v)))?"":Number(v);return v==null?"":String(v)})}
+async function findRow(id){const r=await gapi("GET",`${SHEETS}/${fileId}/values/${R("A2:A")}`);const ids=(r.values||[]).map(x=>x[0]);const i=ids.indexOf(id);
+  if(i<0)throw new Error("この案件はほかの人が削除したようです。");return i+2}
+const API={
+  async getStamp(){const f=await gapi("GET",`${DRIVE}/${fileId}?fields=modifiedTime`);return f.modifiedTime},
+  async getAll(){
+    const [v,stamp]=await Promise.all([gapi("GET",`${SHEETS}/${fileId}/values/${R("A2:"+LASTCOL)}?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING`),API.getStamp()]);
+    const items=(v.values||[]).filter(r=>r[0]).map(r=>{const o={};KEYS.forEach((k,i)=>{let x=r[i];
+      if(NUMERIC[k])x=(x===""||x==null||isNaN(Number(x)))?null:Number(x);else x=x==null?"":String(x);
+      if(DATEKEYS[k]&&x)x=toISODate(x);o[k]=x});if(!o.status)o.status=1;return o});
+    return {items,stamp};
+  },
+  async addItems(list){const now=new Date().toISOString();
+    const rows=list.map(d=>toRow(Object.assign({},d,{id:crypto.randomUUID(),createdAt:d.createdAt||now,updatedAt:now})));
+    if(rows.length)await gapi("POST",`${SHEETS}/${fileId}/values/${R("A1")}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,{values:rows});
+    return API.getAll()},
+  async updateItem(id,changes){const row=await findRow(id);const ch=Object.assign({},changes,{updatedAt:new Date().toISOString()});const vals=toRow(ch);
+    const data=KEYS.map((k,i)=>(k!=="id"&&k!=="createdAt"&&Object.prototype.hasOwnProperty.call(ch,k))?{range:`'${SHEET}'!${colL(i)}${row}`,values:[[vals[i]]]}:null).filter(Boolean);
+    await gapi("POST",`${SHEETS}/${fileId}/values:batchUpdate`,{valueInputOption:"RAW",data});
+    return API.getAll()},
+  async deleteItem(id){const row=await findRow(id);
+    await gapi("POST",`${SHEETS}/${fileId}:batchUpdate`,{requests:[{deleteDimension:{range:{sheetId:sheetGid,dimension:"ROWS",startIndex:row-1,endIndex:row}}}]});
+    return API.getAll()},
+  async getSheetUrl(){return `https://docs.google.com/spreadsheets/d/${fileId}/edit#gid=${sheetGid}`},
+};
+function run(fn,...args){return API[fn](...args)}
+let stamp=null,polling=false,started=false;
+function applyData(r){items=r.items||[];stamp=r.stamp;loaded=true;note("");render()}
+col={
+  doc:id=>({update:async ch=>applyData(await run("updateItem",id,ch)),delete:async()=>applyData(await run("deleteItem",id))}),
+  add:async d=>applyData(await run("addItems",[d])),
+};
+async function refresh(force){if(polling||!fileId||!token)return;polling=true;
+  try{if(!force){const s=await run("getStamp");if(s===stamp)return}applyData(await run("getAll"))}
+  catch(err){console.error(err);if(!loaded){loaded=true;note("案件データを読み込めませんでした。ページを開き直してください。（"+(err&&err.message||err)+"）");render()}}
+  finally{polling=false}}
+async function start(){
+  if(started)return;
+  try{$("loginMsg").textContent="Googleドライブのデータを準備しています…";await ensureFile();started=true;setConnected(true);
+    try{const a=await gapi("GET","https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)");$("acct").textContent=a.user.emailAddress}catch(_){}
+    $("lnkSheet").href=await run("getSheetUrl");await refresh(true)}
+  catch(err){console.error(err);if(token)$("loginMsg").textContent="データファイルを開けませんでした。"+(err.message||err)}}
+function initAuth(){
+  const cid=clientId();
+  if(!cid){$("loginMsg").textContent="最初に右上の「…」→「設定」で、GoogleクライアントIDを入れてください。";$("btnLogin").disabled=true;return}
+  if(!(window.google&&google.accounts&&google.accounts.oauth2)){setTimeout(initAuth,200);return}
+  tokenClient=google.accounts.oauth2.initTokenClient({client_id:cid,scope:"https://www.googleapis.com/auth/drive.file",
+    callback:r=>{if(r.error){$("loginMsg").textContent="ログインできませんでした（"+r.error+"）";return}
+      token=r.access_token;tokenExp=Date.now()+(Number(r.expires_in||3600)-120)*1000;
+      try{sessionStorage.setItem("anken-token",JSON.stringify({token,exp:tokenExp}))}catch(_){}
+      if(started){setConnected(true);refresh(true)}else start()},
+    error_callback:e=>{$("loginMsg").textContent=e&&e.type==="popup_closed"?"ログイン画面が閉じられました。":"ログインできませんでした。ポップアップがブロックされていないか確認してください。"}});
+  $("btnLogin").disabled=false;
+  if(token)start();
+}
+$("btnLogin").addEventListener("click",()=>{if(tokenClient)tokenClient.requestAccessToken({prompt:started?"":"select_account"})});
+$("btnLogout").addEventListener("click",()=>{const t=token;needLogin("ログアウトしました。");started=false;fileId=null;items=[];loaded=false;render();
+  try{if(t)google.accounts.oauth2.revoke(t,()=>{})}catch(_){}});
+$("btnSettings").addEventListener("click",()=>{$("menu").open=false;$("setCid").value=clientId();$("dlgSet").showModal()});
+$("setCancel").addEventListener("click",()=>$("dlgSet").close());
+$("setForm").addEventListener("submit",e=>{e.preventDefault();const v=$("setCid").value.trim();
+  try{localStorage.setItem("anken-client-id",v)}catch(_){toast("この端末では設定を保存できませんでした")}
+  $("dlgSet").close();tokenClient=null;initAuth();if(tokenClient)tokenClient.requestAccessToken({prompt:"select_account"})});
+initAuth();
+setInterval(()=>{if(document.visibilityState==="visible")refresh(false)},15000);
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")refresh(false)});
+</script>
+
+</body>
+</html>

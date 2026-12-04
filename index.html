@@ -556,7 +556,7 @@ const SHEETS="https://sheets.googleapis.com/v4/spreadsheets", DRIVE="https://www
 let token=null, tokenExp=0, fileId=null, sheetGid=null, tokenClient=null, pendingAuth=null;
 try{const t=JSON.parse(sessionStorage.getItem("anken-token")||"null");if(t&&t.exp>Date.now()){token=t.token;tokenExp=t.exp}}catch(_){}
 
-const DEFAULT_CLIENT_ID=""; // 全員に同じIDを使うならここに書いておくと、設定の入力が不要になります
+const DEFAULT_CLIENT_ID="931616458196-kgb65b3o84kfup19l382beslr1tgtd2v.apps.googleusercontent.com"; // 全員に同じIDを使うならここに書いておくと、設定の入力が不要になります
 function clientId(){let c="";try{c=localStorage.getItem("anken-client-id")||""}catch(_){}return c||DEFAULT_CLIENT_ID}
 function setConnected(on){document.body.classList.toggle("off",!on);$("driveOff").hidden=on;$("driveOn").hidden=!on;if(on)$("loginMsg").textContent=""}
 function needLogin(msg){token=null;try{sessionStorage.removeItem("anken-token")}catch(_){}
@@ -571,21 +571,33 @@ async function gapi(method,url,body){
 const FOLDER_NAME="工事案件台帳アプリ", FOLDER_MIME="application/vnd.google-apps.folder", SHEET_MIME="application/vnd.google-apps.spreadsheet";
 async function findApp(kind,mime){const q=encodeURIComponent(`appProperties has { key='app' and value='${APP_KEY}' } and appProperties has { key='kind' and value='${kind}' } and mimeType='${mime}' and trashed=false`);
   const l=await gapi("GET",`${DRIVE}?q=${q}&fields=files(id)&spaces=drive&orderBy=createdTime`);return l.files&&l.files[0]?l.files[0].id:null}
+const HEADER_REQ=gid=>({updateCells:{start:{sheetId:gid,rowIndex:0,columnIndex:0},fields:"userEnteredValue,userEnteredFormat.textFormat.bold",rows:[{values:COLS.map(c=>({userEnteredValue:{stringValue:c[1]},userEnteredFormat:{textFormat:{bold:true}}}))}]}});
+async function ensureSheet(){
+  const meta=await gapi("GET",`${SHEETS}/${fileId}?fields=sheets.properties`);
+  const sheets=(meta.sheets||[]).map(x=>x.properties);
+  let sh=sheets.find(p=>p.title===SHEET);
+  if(sh)return sh.sheetId;
+  // 「案件」シートがない：空の最初のシートを使うか、新しく追加する
+  const first=sheets[0];let empty=false;
+  if(first){const v=await gapi("GET",`${SHEETS}/${fileId}/values/${encodeURIComponent(`'${first.title}'!A1:B2`)}`);empty=!(v.values&&v.values.length)}
+  if(first&&empty){
+    await gapi("POST",`${SHEETS}/${fileId}:batchUpdate`,{requests:[
+      {updateSheetProperties:{properties:{sheetId:first.sheetId,title:SHEET,gridProperties:{frozenRowCount:1}},fields:"title,gridProperties.frozenRowCount"}},HEADER_REQ(first.sheetId)]});
+    return first.sheetId;
+  }
+  const r=await gapi("POST",`${SHEETS}/${fileId}:batchUpdate`,{requests:[{addSheet:{properties:{title:SHEET,index:0,gridProperties:{frozenRowCount:1}}}}]});
+  const gid=r.replies[0].addSheet.properties.sheetId;
+  await gapi("POST",`${SHEETS}/${fileId}:batchUpdate`,{requests:[HEADER_REQ(gid)]});
+  return gid;
+}
 async function ensureFile(){
   fileId=await findApp("data",SHEET_MIME);
   if(!fileId){
     let folder=await findApp("folder",FOLDER_MIME);
     if(!folder)folder=(await gapi("POST",DRIVE+"?fields=id",{name:FOLDER_NAME,mimeType:FOLDER_MIME,appProperties:{app:APP_KEY,kind:"folder"}})).id;
     fileId=(await gapi("POST",DRIVE+"?fields=id",{name:DATA_TITLE,mimeType:SHEET_MIME,parents:[folder],appProperties:{app:APP_KEY,kind:"data"}})).id;
-    const m=await gapi("GET",`${SHEETS}/${fileId}?fields=sheets.properties`);const gid=m.sheets[0].properties.sheetId;
-    await gapi("POST",`${SHEETS}/${fileId}:batchUpdate`,{requests:[
-      {updateSheetProperties:{properties:{sheetId:gid,title:SHEET,gridProperties:{frozenRowCount:1}},fields:"title,gridProperties.frozenRowCount"}},
-      {updateCells:{start:{sheetId:gid,rowIndex:0,columnIndex:0},fields:"userEnteredValue,userEnteredFormat.textFormat.bold",rows:[{values:COLS.map(c=>({userEnteredValue:{stringValue:c[1]},userEnteredFormat:{textFormat:{bold:true}}}))}]}}]});
   }
-  const meta=await gapi("GET",`${SHEETS}/${fileId}?fields=sheets.properties`);
-  const sh=(meta.sheets||[]).find(s=>s.properties.title===SHEET);
-  if(!sh)throw new Error(`データファイルに「${SHEET}」シートが見つかりません`);
-  sheetGid=sh.properties.sheetId;
+  sheetGid=await ensureSheet();
 }
 function toISODate(v){const m=/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})$/.exec(String(v).trim());return m?`${m[1]}-${m[2].padStart(2,"0")}-${m[3].padStart(2,"0")}`:String(v)}
 function toRow(d){return KEYS.map(k=>{const v=d[k];if(NUMERIC[k])return(v===""||v==null||isNaN(Number(v)))?"":Number(v);return v==null?"":String(v)})}

@@ -302,6 +302,7 @@ body.off .needs-login{display:none!important}
     <div class="dlg-b">
       <label class="f"><span>GoogleクライアントID（…apps.googleusercontent.com）</span><input id="setCid" autocomplete="off" spellcheck="false"></label>
       <p class="cl">ほかの it-palette のアプリと同じクライアントIDが使えます。この端末のブラウザに保存されます。</p>
+      <p class="cl" id="setErr" style="color:var(--danger)"></p>
     </div>
     <div class="dlg-f"><button type="button" id="setCancel">キャンセル</button><button type="submit" class="primary">保存してログインを試す</button></div>
   </form>
@@ -647,7 +648,9 @@ $("btnLogout").addEventListener("click",()=>{const t=token;needLogin("ログア�
   try{if(t)google.accounts.oauth2.revoke(t,()=>{})}catch(_){}});
 $("btnSettings").addEventListener("click",()=>{$("menu").open=false;$("setCid").value=clientId();$("dlgSet").showModal()});
 $("setCancel").addEventListener("click",()=>$("dlgSet").close());
-$("setForm").addEventListener("submit",e=>{e.preventDefault();const v=$("setCid").value.trim();
+$("setForm").addEventListener("submit",e=>{e.preventDefault();const v=$("setCid").value.replace(/[\s"'「」]/g,"");
+  if(!/^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(v)){$("setErr").textContent="クライアントIDの形が違います。「数字-英数字.apps.googleusercontent.com」の形で、最初の数字から最後まで全部貼ってください。クライアントシークレット（GOCSPX- で始まるもの）ではありません。";$("setCid").focus();return}
+  $("setErr").textContent="";
   try{localStorage.setItem("anken-client-id",v)}catch(_){toast("この端末では設定を保存できませんでした")}
   $("dlgSet").close();tokenClient=null;initAuth();if(tokenClient)tokenClient.requestAccessToken({prompt:"select_account"})});
 initAuth();
